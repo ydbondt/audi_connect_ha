@@ -299,7 +299,7 @@ class VehicleDataResponse:
             ts = self._getFromJson(json, loc)
             # _LOGGER.debug("Timestamp retrieved for '%s': %s", name, ts)
 
-        if val is not None and ts:
+        if val is not None:
             self.states.append({"name": name, "value": val, "measure_time": ts})
             _LOGGER.debug(
                 "TRY APPEND STATE: Found '%s' with value=%s, tsoff=%s, loc=%s, ts=%s",
@@ -310,16 +310,10 @@ class VehicleDataResponse:
                 ts,
             )
         else:
-            if val is None:
-                _LOGGER.debug(
-                    "TRY APPEND STATE: Value for '%s' is None; not appending state.",
-                    name,
-                )
-            elif not ts:
-                _LOGGER.debug(
-                    "TRY APPEND STATE: Timestamp for '%s' is None or missing; not appending state.",
-                    name,
-                )
+            _LOGGER.debug(
+                "TRY APPEND STATE: Value for '%s' is None; not appending state.",
+                name,
+            )
 
     def _tryAppendFieldWithTs(self, json, textId, loc):
         _LOGGER.debug(
@@ -338,7 +332,7 @@ class VehicleDataResponse:
             ts = self._getFromJson(json, loc)
             # _LOGGER.debug("Timestamp retrieved for '%s': %s", textId, ts)
 
-        if val is not None and ts:
+        if val is not None:
             self.data_fields.append(
                 Field(
                     {
@@ -356,16 +350,10 @@ class VehicleDataResponse:
                 ts,
             )
         else:
-            if val is None:
-                _LOGGER.debug(
-                    "TRY APPEND FIELD: Value for '%s' is None or missing; not appending field.",
-                    textId,
-                )
-            elif not ts:
-                _LOGGER.debug(
-                    "TRY APPEND FIELD: Timestamp for '%s' is None or missing; not appending field.",
-                    textId,
-                )
+            _LOGGER.debug(
+                "TRY APPEND FIELD: Value for '%s' is None or missing; not appending field.",
+                textId,
+            )
 
     def _getFromJson(self, json, loc):
         child = json
