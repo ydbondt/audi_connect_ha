@@ -945,6 +945,109 @@ class AudiService:
 
         raise Exception("Request {} timed out".format(request_id))
 
+    async def get_climate_timers(self, vin: str):
+        """Get climate control timer status."""
+        if self._api_level != 1:
+            raise NotImplementedError(
+                "Climate timers are only supported on API Level 1 (Cariad BFF)"
+            )
+
+        # Timers are already fetched in JOBS2QUERY, but can be called separately
+        headers = {
+            "Accept": "application/json",
+            "Accept-charset": "utf-8",
+            "Authorization": "Bearer " + self._bearer_token_json["access_token"],
+            "User-Agent": AudiAPI.HDR_USER_AGENT,
+            "Content-Type": "application/json; charset=utf-8",
+            "Accept-encoding": "gzip",
+        }
+
+        res = await self._api.request(
+            "GET",
+            self.__get_cariad_url_for_vin(
+                vin, "selectivestatus?jobs=climatisationTimers"
+            ),
+            headers=headers,
+            data=None,
+        )
+        return res
+
+    async def set_climate_timers(self, vin: str, timers_data: dict):
+        """Set climate control timer configuration."""
+        if self._api_level != 1:
+            raise NotImplementedError(
+                "Climate timers are only supported on API Level 1 (Cariad BFF)"
+            )
+
+        headers = {
+            "Accept": "application/json",
+            "Accept-charset": "utf-8",
+            "Authorization": "Bearer " + self._bearer_token_json["access_token"],
+            "User-Agent": AudiAPI.HDR_USER_AGENT,
+            "Content-Type": "application/json; charset=utf-8",
+            "Accept-encoding": "gzip",
+        }
+
+        # Note: Using v2 endpoint as specified in issue #553
+        res = await self._api.request(
+            "PUT",
+            "https://{homeRegion}.bff.cariad.digital/vehicle/v2/climatisation/{vin}/timers".format(
+                homeRegion="na" if self._country.upper() == "US" else "emea",
+                vin=vin.upper(),
+            ),
+            headers=headers,
+            data=json.dumps(timers_data),
+        )
+        return res
+
+    async def set_single_climate_timer(
+        self, vin: str, timer_id: int, enabled: bool, target_datetime: str
+    ):
+        """Helper method to set a single (one-time) climate timer."""
+        if self._api_level != 1:
+            raise NotImplementedError(
+                "Climate timers are only supported on API Level 1 (Cariad BFF)"
+            )
+
+        timer_data = {
+            "timers": [
+                {
+                    "id": timer_id,
+                    "enabled": enabled,
+                    "singleTimer": {"targetDateTime": target_datetime},
+                }
+            ]
+        }
+        return await self.set_climate_timers(vin, timer_data)
+
+    async def set_recurring_climate_timer(
+        self,
+        vin: str,
+        timer_id: int,
+        enabled: bool,
+        target_time: str,
+        repetition_days: list,
+    ):
+        """Helper method to set a recurring climate timer."""
+        if self._api_level != 1:
+            raise NotImplementedError(
+                "Climate timers are only supported on API Level 1 (Cariad BFF)"
+            )
+
+        timer_data = {
+            "timers": [
+                {
+                    "id": timer_id,
+                    "enabled": enabled,
+                    "recurringTimer": {
+                        "targetTime": target_time,
+                        "repetitionDays": repetition_days,
+                    },
+                }
+            ]
+        }
+        return await self.set_climate_timers(vin, timer_data)
+
     async def check_request_succeeded(
         self, url: str, action: str, successCode: str, failedCode: str, path: str
     ):

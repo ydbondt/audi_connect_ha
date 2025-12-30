@@ -109,3 +109,87 @@ set_target_soc:
           max: 100
           step: 5
           unit_of_measurement: "%"
+
+set_climate_timer:
+  fields:
+    vin:
+      required: true
+      example: WBANXXXXXX1234567
+      selector:
+        text:
+    timer_id:
+      required: true
+      example: 1
+      selector:
+        number:
+          min: 1
+          max: 5
+          step: 1
+    enabled:
+      required: true
+      selector:
+        boolean:
+    timer_type:
+      required: true
+      example: "single"
+      selector:
+        select:
+          options:
+            - single
+            - recurring
+    target_datetime:
+      example: "2025-03-25T05:30:00Z"
+      selector:
+        datetime:
+    target_time:
+      example: "06:30"
+      selector:
+        time:
+    repetition_days:
+      selector:
+        select:
+          multiple: true
+          options:
+            - monday
+            - tuesday
+            - wednesday
+            - thursday
+            - friday
+            - saturday
+            - sunday
+
+enable_climate_timer:
+  fields:
+    vin:
+      required: true
+      example: WBANXXXXXX1234567
+      selector:
+        text:
+    timer_id:
+      required: true
+      example: 1
+      selector:
+        number:
+          min: 1
+          max: 5
+          step: 1
+    enabled:
+      required: true
+      selector:
+        boolean:
+
+clear_climate_timer:
+  fields:
+    vin:
+      required: true
+      example: WBANXXXXXX1234567
+      selector:
+        text:
+    timer_id:
+      required: true
+      example: 1
+      selector:
+        number:
+          min: 1
+          max: 5
+          step: 1

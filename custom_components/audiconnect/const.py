@@ -17,7 +17,14 @@ CONF_SCAN_ACTIVE = "scan_active"
 CONF_API_LEVEL = "api_level"
 CONF_DURATION = "duration"
 CONF_TARGET_SOC = "target_soc"
+CONF_TIMER_ID = "timer_id"
+CONF_TIMER_ENABLED = "enabled"
+CONF_TIMER_TYPE = "timer_type"
+CONF_TARGET_DATETIME = "target_datetime"
+CONF_TARGET_TIME = "target_time"
+CONF_REPETITION_DAYS = "repetition_days"
 
+MAX_CLIMATE_TIMERS = 5
 MIN_UPDATE_INTERVAL = 15
 DEFAULT_UPDATE_INTERVAL = 15
 UPDATE_SLEEP = 5

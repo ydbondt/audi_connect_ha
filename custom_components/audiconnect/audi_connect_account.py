@@ -426,6 +426,131 @@ class AudiConnectAccount:
                 ),
             )
 
+    async def set_single_climate_timer(
+        self, vin: str, timer_id: int, enabled: bool, target_datetime: str
+    ):
+        """Set a single (one-time) climate timer."""
+        if not self._loggedin:
+            await self.login()
+
+        if not self._loggedin:
+            return False
+
+        try:
+            _LOGGER.debug(
+                f"Setting single climate timer {timer_id} for vehicle {vin}: enabled={enabled}, target={target_datetime}"
+            )
+
+            await self._audi_service.set_single_climate_timer(
+                vin, timer_id, enabled, target_datetime
+            )
+
+            _LOGGER.debug(
+                f"Successfully set single climate timer {timer_id} for vehicle {vin}"
+            )
+
+            await self.notify(vin, "climate_timer")
+
+            return True
+
+        except Exception as exception:
+            _LOGGER.error(
+                f"Unable to set single climate timer {timer_id} for vehicle {vin}. Error: {exception}",
+                exc_info=True,
+            )
+            return False
+
+    async def set_recurring_climate_timer(
+        self,
+        vin: str,
+        timer_id: int,
+        enabled: bool,
+        target_time: str,
+        repetition_days: list,
+    ):
+        """Set a recurring climate timer."""
+        if not self._loggedin:
+            await self.login()
+
+        if not self._loggedin:
+            return False
+
+        try:
+            _LOGGER.debug(
+                f"Setting recurring climate timer {timer_id} for vehicle {vin}: enabled={enabled}, time={target_time}, days={repetition_days}"
+            )
+
+            await self._audi_service.set_recurring_climate_timer(
+                vin, timer_id, enabled, target_time, repetition_days
+            )
+
+            _LOGGER.debug(
+                f"Successfully set recurring climate timer {timer_id} for vehicle {vin}"
+            )
+
+            await self.notify(vin, "climate_timer")
+
+            return True
+
+        except Exception as exception:
+            _LOGGER.error(
+                f"Unable to set recurring climate timer {timer_id} for vehicle {vin}. Error: {exception}",
+                exc_info=True,
+            )
+            return False
+
+    async def enable_climate_timer(self, vin: str, timer_id: int, enabled: bool):
+        """Enable or disable a climate timer without changing its configuration."""
+        if not self._loggedin:
+            await self.login()
+
+        if not self._loggedin:
+            return False
+
+        try:
+            # Get current timer configuration
+            vehicle = self.get_vehicle(vin)
+            if not vehicle:
+                _LOGGER.error(f"Vehicle {vin} not found")
+                return False
+
+            timers_data = vehicle.state.get("climatisation_timers")
+            if not timers_data:
+                _LOGGER.error(f"No timer data available for vehicle {vin}")
+                return False
+
+            timer = timers_data.get_timer(timer_id)
+            if not timer.is_configured:
+                _LOGGER.error(
+                    f"Timer {timer_id} is not configured for vehicle {vin}"
+                )
+                return False
+
+            _LOGGER.debug(
+                f"Enabling/disabling climate timer {timer_id} for vehicle {vin}: enabled={enabled}"
+            )
+
+            # Update timer enabled state and send to API
+            timer.enabled = enabled
+            await self._audi_service.set_climate_timers(
+                vin, timers_data.to_api_format()
+            )
+
+            _LOGGER.debug(
+                f"Successfully {'enabled' if enabled else 'disabled'} climate timer {timer_id} for vehicle {vin}"
+            )
+
+            await self.notify(vin, "climate_timer")
+
+            return True
+
+        except Exception as exception:
+            _LOGGER.error(
+                f"Unable to enable/disable climate timer {timer_id} for vehicle {vin}. Error: {exception}",
+                exc_info=True,
+            )
+            return False
+
     async def set_vehicle_window_heating(self, vin: str, activate: bool):
         if not self._loggedin:
             await self.login()
@@ -619,6 +744,10 @@ class AudiConnectVehicle:
             # Update other states
             for state in status.states:
                 self._vehicle.state[state["name"]] = state["value"]
+
+            # Update climatisation timers if available
+            if hasattr(status, "climatisation_timers") and status.climatisation_timers:
+                self._vehicle.state["climatisation_timers"] = status.climatisation_timers
 
         except TimeoutError:
             raise
@@ -1991,3 +2120,70 @@ class AudiConnectVehicle:
     def is_moving_supported(self):
         """Return true if vehicle can move."""
         return True
+
+    @property
+    def climatisation_timers(self):
+        """Return climatisation timers data."""
+        return self._vehicle.state.get("climatisation_timers")
+
+    def get_climate_timer(self, timer_id: int):
+        """Get a specific climate timer by ID."""
+        timers_data = self.climatisation_timers
+        if timers_data:
+            return timers_data.get_timer(timer_id)
+        return None
+
+    @property
+    def climate_timer_1(self):
+        """Return climate timer 1."""
+        return self.get_climate_timer(1)
+
+    @property
+    def climate_timer_2(self):
+        """Return climate timer 2."""
+        return self.get_climate_timer(2)
+
+    @property
+    def climate_timer_3(self):
+        """Return climate timer 3."""
+        return self.get_climate_timer(3)
+
+    @property
+    def climate_timer_4(self):
+        """Return climate timer 4."""
+        return self.get_climate_timer(4)
+
+    @property
+    def climate_timer_5(self):
+        """Return climate timer 5."""
+        return self.get_climate_timer(5)
+
+    @property
+    def climate_timer_1_supported(self):
+        """Return true if climate timer 1 is supported."""
+        timer = self.climate_timer_1
+        return timer is not None and timer.is_configured
+
+    @property
+    def climate_timer_2_supported(self):
+        """Return true if climate timer 2 is supported."""
+        timer = self.climate_timer_2
+        return timer is not None and timer.is_configured
+
+    @property
+    def climate_timer_3_supported(self):
+        """Return true if climate timer 3 is supported."""
+        timer = self.climate_timer_3
+        return timer is not None and timer.is_configured
+
+    @property
+    def climate_timer_4_supported(self):
+        """Return true if climate timer 4 is supported."""
+        timer = self.climate_timer_4
+        return timer is not None and timer.is_configured
+
+    @property
+    def climate_timer_5_supported(self):
+        """Return true if climate timer 5 is supported."""
+        timer = self.climate_timer_5
+        return timer is not None and timer.is_configured

@@ -36,6 +36,13 @@ from .const import (
     CONF_DURATION,
     CONF_TARGET_SOC,
     CONF_FILTER_VINS,
+    CONF_TIMER_ID,
+    CONF_TIMER_ENABLED,
+    CONF_TIMER_TYPE,
+    CONF_TARGET_DATETIME,
+    CONF_TARGET_TIME,
+    CONF_REPETITION_DAYS,
+    MAX_CLIMATE_TIMERS,
 )
 from .dashboard import Dashboard
 
@@ -84,6 +91,57 @@ SERVICE_SET_TARGET_SOC_SCHEMA = vol.Schema(
         vol.Required(CONF_VIN): cv.string,
         vol.Required(CONF_TARGET_SOC): vol.All(
             cv.positive_int, vol.Range(min=20, max=100)
+        ),
+    }
+)
+
+SERVICE_SET_CLIMATE_TIMER = "set_climate_timer"
+SERVICE_SET_CLIMATE_TIMER_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_VIN): cv.string,
+        vol.Required(CONF_TIMER_ID): vol.All(
+            cv.positive_int, vol.Range(min=1, max=MAX_CLIMATE_TIMERS)
+        ),
+        vol.Required(CONF_TIMER_ENABLED): cv.boolean,
+        vol.Required(CONF_TIMER_TYPE): vol.In(["single", "recurring"]),
+        vol.Optional(CONF_TARGET_DATETIME): cv.string,  # ISO 8601 format for single
+        vol.Optional(CONF_TARGET_TIME): cv.string,  # HH:MM format for recurring
+        vol.Optional(CONF_REPETITION_DAYS): vol.All(
+            cv.ensure_list,
+            [
+                vol.In(
+                    [
+                        "monday",
+                        "tuesday",
+                        "wednesday",
+                        "thursday",
+                        "friday",
+                        "saturday",
+                        "sunday",
+                    ]
+                )
+            ],
+        ),
+    }
+)
+
+SERVICE_ENABLE_CLIMATE_TIMER = "enable_climate_timer"
+SERVICE_ENABLE_CLIMATE_TIMER_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_VIN): cv.string,
+        vol.Required(CONF_TIMER_ID): vol.All(
+            cv.positive_int, vol.Range(min=1, max=MAX_CLIMATE_TIMERS)
+        ),
+        vol.Required(CONF_TIMER_ENABLED): cv.boolean,
+    }
+)
+
+SERVICE_CLEAR_CLIMATE_TIMER = "clear_climate_timer"
+SERVICE_CLEAR_CLIMATE_TIMER_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_VIN): cv.string,
+        vol.Required(CONF_TIMER_ID): vol.All(
+            cv.positive_int, vol.Range(min=1, max=MAX_CLIMATE_TIMERS)
         ),
     }
 )
@@ -168,6 +226,24 @@ class AudiAccount(AudiConnectObserver):
             SERVICE_SET_TARGET_SOC,
             self.set_target_soc,
             schema=SERVICE_SET_TARGET_SOC_SCHEMA,
+        )
+        self.hass.services.async_register(
+            DOMAIN,
+            SERVICE_SET_CLIMATE_TIMER,
+            self.set_climate_timer,
+            schema=SERVICE_SET_CLIMATE_TIMER_SCHEMA,
+        )
+        self.hass.services.async_register(
+            DOMAIN,
+            SERVICE_ENABLE_CLIMATE_TIMER,
+            self.enable_climate_timer,
+            schema=SERVICE_ENABLE_CLIMATE_TIMER_SCHEMA,
+        )
+        self.hass.services.async_register(
+            DOMAIN,
+            SERVICE_CLEAR_CLIMATE_TIMER,
+            self.clear_climate_timer,
+            schema=SERVICE_CLEAR_CLIMATE_TIMER_SCHEMA,
         )
 
         self.connection.add_observer(self)
@@ -322,6 +398,65 @@ class AudiAccount(AudiConnectObserver):
         )
 
         await self.connection.set_target_state_of_charge(vin, target_soc)
+
+    async def set_climate_timer(self, service):
+        """Set a climate control timer (single or recurring)."""
+        vin = service.data.get(CONF_VIN).lower()
+        timer_id = service.data.get(CONF_TIMER_ID)
+        enabled = service.data.get(CONF_TIMER_ENABLED)
+        timer_type = service.data.get(CONF_TIMER_TYPE)
+        target_datetime = service.data.get(CONF_TARGET_DATETIME)
+        target_time = service.data.get(CONF_TARGET_TIME)
+        repetition_days = service.data.get(CONF_REPETITION_DAYS, [])
+
+        _LOGGER.debug(
+            f"Initiating 'Set Climate Timer' action for timer {timer_id} on VIN {vin}: type={timer_type}, enabled={enabled}"
+        )
+
+        # Validate inputs based on timer type
+        if timer_type == "single":
+            if not target_datetime:
+                _LOGGER.error("target_datetime is required for single timers")
+                return
+            await self.connection.set_single_climate_timer(
+                vin, timer_id, enabled, target_datetime
+            )
+        elif timer_type == "recurring":
+            if not target_time:
+                _LOGGER.error("target_time is required for recurring timers")
+                return
+            if not repetition_days:
+                _LOGGER.error("repetition_days is required for recurring timers")
+                return
+            await self.connection.set_recurring_climate_timer(
+                vin, timer_id, enabled, target_time, repetition_days
+            )
+        else:
+            _LOGGER.error(f"Invalid timer_type: {timer_type}")
+
+    async def enable_climate_timer(self, service):
+        """Enable or disable a climate timer."""
+        vin = service.data.get(CONF_VIN).lower()
+        timer_id = service.data.get(CONF_TIMER_ID)
+        enabled = service.data.get(CONF_TIMER_ENABLED)
+
+        _LOGGER.debug(
+            f"Initiating 'Enable Climate Timer' action for timer {timer_id} on VIN {vin}: enabled={enabled}"
+        )
+
+        await self.connection.enable_climate_timer(vin, timer_id, enabled)
+
+    async def clear_climate_timer(self, service):
+        """Clear (disable) a climate timer."""
+        vin = service.data.get(CONF_VIN).lower()
+        timer_id = service.data.get(CONF_TIMER_ID)
+
+        _LOGGER.debug(
+            f"Initiating 'Clear Climate Timer' action for timer {timer_id} on VIN {vin}"
+        )
+
+        # Clearing is just disabling the timer
+        await self.connection.enable_climate_timer(vin, timer_id, False)
 
     async def handle_notification(self, vin: str, action: str) -> None:
         await self._refresh_vehicle_data(vin)

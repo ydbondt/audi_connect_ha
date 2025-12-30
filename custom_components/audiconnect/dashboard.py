@@ -427,6 +427,119 @@ class LastUpdate(Instrument):
         return super().state
 
 
+class ClimateTimerSensor(Sensor):
+    """Sensor for displaying climate timer configuration."""
+
+    def __init__(self, timer_id):
+        self.timer_id = timer_id
+        super().__init__(
+            attr=f"climate_timer_{timer_id}",
+            name=f"Climate Timer {timer_id}",
+            icon="mdi:timer-cog-outline",
+        )
+
+    @property
+    def is_supported(self):
+        """Check if timer is supported (API Level 1 required)."""
+        # Check if vehicle has timer data
+        timers_data = self._vehicle.state.get("climatisation_timers")
+        return timers_data is not None
+
+    @property
+    def state(self):
+        """Return the timer state summary."""
+        timer = getattr(self._vehicle, f"climate_timer_{self.timer_id}", None)
+        if not timer:
+            return "Not configured"
+
+        if not timer.enabled:
+            return "Disabled"
+
+        if timer.timer_type == "single":
+            return f"Single: {timer.target_datetime}"
+        elif timer.timer_type == "recurring":
+            days_abbr = {
+                "monday": "Mon",
+                "tuesday": "Tue",
+                "wednesday": "Wed",
+                "thursday": "Thu",
+                "friday": "Fri",
+                "saturday": "Sat",
+                "sunday": "Sun",
+            }
+            days_str = ",".join(
+                [days_abbr.get(day, day[:3]) for day in timer.repetition_days]
+            )
+            return f"Recurring: {timer.target_time} ({days_str})"
+
+        return "Not configured"
+
+    @property
+    def extra_state_attributes(self):
+        """Return additional attributes."""
+        timer = getattr(self._vehicle, f"climate_timer_{self.timer_id}", None)
+        if not timer:
+            return {}
+
+        attributes = {
+            "timer_id": self.timer_id,
+            "enabled": timer.enabled,
+            "timer_type": timer.timer_type,
+            "configured": timer.is_configured,
+        }
+
+        if timer.timer_type == "single":
+            attributes["target_datetime"] = timer.target_datetime
+        elif timer.timer_type == "recurring":
+            attributes["target_time"] = timer.target_time
+            attributes["repetition_days"] = timer.repetition_days
+
+        return attributes
+
+
+class ClimateTimerSwitch(Switch):
+    """Switch for enabling/disabling a climate timer."""
+
+    def __init__(self, timer_id):
+        self.timer_id = timer_id
+        super().__init__(
+            attr=f"climate_timer_{timer_id}_enabled",
+            name=f"Climate Timer {timer_id} Switch",
+            icon="mdi:timer-cog",
+        )
+
+    @property
+    def is_supported(self):
+        """Check if timer switch is supported."""
+        # Only show switch if timer is configured
+        timer = getattr(self._vehicle, f"climate_timer_{self.timer_id}", None)
+        return timer is not None and timer.is_configured
+
+    @property
+    def state(self):
+        """Return the timer enabled state."""
+        timer = getattr(self._vehicle, f"climate_timer_{self.timer_id}", None)
+        if timer:
+            return timer.enabled
+        return False
+
+    def is_on(self):
+        """Return true if timer is enabled."""
+        return self.state
+
+    async def turn_on(self):
+        """Enable the timer."""
+        await self._connection.enable_climate_timer(
+            self.vehicle_vin, self.timer_id, True
+        )
+
+    async def turn_off(self):
+        """Disable the timer."""
+        await self._connection.enable_climate_timer(
+            self.vehicle_vin, self.timer_id, False
+        )
+
+
 def create_instruments():
     return [
         Position(),
@@ -811,6 +924,18 @@ def create_instruments():
             device_class=BinarySensorDeviceClass.MOVING,
             entity_category=EntityCategory.DIAGNOSTIC,
         ),
+        # Climate Timer Sensors (5 timers)
+        ClimateTimerSensor(timer_id=1),
+        ClimateTimerSensor(timer_id=2),
+        ClimateTimerSensor(timer_id=3),
+        ClimateTimerSensor(timer_id=4),
+        ClimateTimerSensor(timer_id=5),
+        # Climate Timer Switches (5 timers)
+        ClimateTimerSwitch(timer_id=1),
+        ClimateTimerSwitch(timer_id=2),
+        ClimateTimerSwitch(timer_id=3),
+        ClimateTimerSwitch(timer_id=4),
+        ClimateTimerSwitch(timer_id=5),
     ]
 
 

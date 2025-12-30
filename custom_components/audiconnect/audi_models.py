@@ -281,6 +281,12 @@ class VehicleDataResponse:
             ],
         )
 
+        # Parse climatisation timers if available
+        if "climatisationTimers" in data:
+            self.climatisation_timers = ClimateTimersData.parse(data["climatisationTimers"])
+        else:
+            self.climatisation_timers = None
+
     def _tryAppendStateWithTs(self, json, name, tsoff, loc):
         _LOGGER.debug(
             "TRY APPEND STATE: Searching for '%s' at location=%s, tsoff=%s",
@@ -459,6 +465,105 @@ class VehicleDataResponse:
             _LOGGER.debug("APPEND WINDOW: Appended window field: %s", windowField)
             self.data_fields.append(Field(windowField))
         _LOGGER.debug("APPEND WINDOW: Finished appending windows")
+
+
+class ClimateTimer:
+    """Represents a single climate control timer."""
+
+    def __init__(self, timer_id):
+        self.timer_id = timer_id
+        self.enabled = False
+        self.timer_type = None  # "single" or "recurring"
+        self.target_datetime = None  # ISO 8601 string for single timers
+        self.target_time = None  # "HH:MM" for recurring timers
+        self.repetition_days = []  # List of days for recurring timers
+
+    @staticmethod
+    def parse(timer_id, data):
+        """Parse timer from API JSON."""
+        timer = ClimateTimer(timer_id)
+        timer.timer_id = data.get("id", timer_id)
+        timer.enabled = data.get("enabled", False)
+
+        # Check for single timer
+        if "singleTimer" in data and data["singleTimer"]:
+            timer.timer_type = "single"
+            timer.target_datetime = data["singleTimer"].get("targetDateTime")
+
+        # Check for recurring timer
+        elif "recurringTimer" in data and data["recurringTimer"]:
+            timer.timer_type = "recurring"
+            timer.target_time = data["recurringTimer"].get("targetTime")
+            timer.repetition_days = data["recurringTimer"].get("repetitionDays", [])
+
+        return timer
+
+    def to_dict(self):
+        """Convert timer to API PUT format."""
+        result = {
+            "id": self.timer_id,
+            "enabled": self.enabled,
+        }
+
+        if self.timer_type == "single" and self.target_datetime:
+            result["singleTimer"] = {"targetDateTime": self.target_datetime}
+        elif self.timer_type == "recurring" and self.target_time:
+            result["recurringTimer"] = {
+                "targetTime": self.target_time,
+                "repetitionDays": self.repetition_days,
+            }
+
+        return result
+
+    @property
+    def is_configured(self):
+        """Check if timer has valid configuration."""
+        if self.timer_type == "single":
+            return self.target_datetime is not None
+        elif self.timer_type == "recurring":
+            return self.target_time is not None and len(self.repetition_days) > 0
+        return False
+
+
+class ClimateTimersData:
+    """Container for all climate control timers."""
+
+    def __init__(self):
+        self.timers = {}  # {timer_id: ClimateTimer}
+        self.last_updated = None
+
+    @staticmethod
+    def parse(data):
+        """Parse timers from selectivestatus response."""
+        timers_data = ClimateTimersData()
+
+        # Get timestamp
+        if "climatisationTimersStatus" in data:
+            timers_data.last_updated = data["climatisationTimersStatus"].get(
+                "value", {}
+            ).get("carCapturedTimestamp")
+
+            # Parse timers array
+            timers_list = (
+                data["climatisationTimersStatus"].get("value", {}).get("timers", [])
+            )
+            for timer_dict in timers_list:
+                timer_id = timer_dict.get("id")
+                if timer_id:
+                    timer = ClimateTimer.parse(timer_id, timer_dict)
+                    timers_data.timers[timer_id] = timer
+
+        return timers_data
+
+    def get_timer(self, timer_id):
+        """Get or create timer by ID."""
+        if timer_id not in self.timers:
+            self.timers[timer_id] = ClimateTimer(timer_id)
+        return self.timers[timer_id]
+
+    def to_api_format(self):
+        """Convert all timers to API format."""
+        return {"timers": [timer.to_dict() for timer in self.timers.values()]}
 
 
 class TripDataResponse:
